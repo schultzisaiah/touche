@@ -32,7 +32,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             menu.addItem(.sectionHeader(title: "Recent"))
             for record in center.recent {
                 let when = record.at.formatted(date: .omitted, time: .shortened)
-                let item = disabled("\(when)  \(record.requester?.text ?? "\(record.kind.label) request")")
+                let text = record.requester?.text ?? "\(record.kind.label) request"
+                let item = disabled("\(when)  \(text.truncated(to: 60))")
+                item.toolTip = text
                 item.image = NSImage(systemSymbolName: record.touched ? "checkmark.circle.fill" : "circle.dashed", accessibilityDescription: nil)
                 menu.addItem(item)
             }

@@ -134,4 +134,7 @@ enum Shell {
 
 extension String {
     var nonEmpty: String? { isEmpty ? nil : self }
+
+    /// Cut to `length` characters, ellipsis included, so one long commit subject can't stretch the menu.
+    func truncated(to length: Int) -> String { count <= length ? self : prefix(length - 1) + "…" }
 }
