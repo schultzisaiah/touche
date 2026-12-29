@@ -135,3 +135,11 @@ struct SwipeOutcomeTests {
         #expect(SwipeOutcome.hintX(offset: 720, width: 440, hintWidth: 100) == 170)
     }
 }
+
+@Suite("Menu titles")
+struct MenuTitleTests {
+    @Test func longTextIsCutToTheLimit() {
+        #expect("abcdef".truncated(to: 4) == "abc…")
+        #expect("abcd".truncated(to: 4) == "abcd")
+    }
+}
