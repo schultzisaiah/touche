@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 
 enum TouchKind: String, CaseIterable, Identifiable {
     case fido2, openPGP
@@ -29,8 +30,11 @@ enum TouchEvent: Equatable {
 struct TouchDetector {
     static let predicate = #"(processImagePath == "/kernel" AND senderImagePath ENDSWITH "IOHIDFamily") OR (subsystem CONTAINS "CryptoTokenKit")"#
 
-    /// HID clients seen opening a USB HID device. Only their queues count, so keyboards and trackpads starting
-    /// queues of their own don't read as touches.
+    /// Whether the device with this IORegistry entry ID is a security key. Tests substitute their own.
+    var isSecurityKey: (UInt64) -> Bool = SecurityKey.matches
+
+    /// HID clients seen opening a security key. Only their queues count, so software talking to any other USB device
+    /// doesn't read as a touch.
     private var clients: Set<Substring> = []
     /// While gpg waits, the card's next reply is the wait ending: OK once touched, an error if it gave up.
     private var gpgWaiting = false
@@ -44,8 +48,11 @@ struct TouchDetector {
 
         if process == "/kernel" {
             // "AppleUserUSBHostHIDDevice:0x… open by IOHIDLibUserClient:0x…", then "IOHIDLibUserClient:0x… startQueue".
-            if message.contains("AppleUserUSBHostHIDDevice:"), let by = message.range(of: " open by IOHIDLibUserClient:") {
-                clients.insert(message[message.index(by.lowerBound, offsetBy: 9)...].prefix { $0 != " " })
+            // The number after the device's name is its IORegistry entry ID.
+            if let device = message.range(of: "AppleUserUSBHostHIDDevice:0x"), let by = message.range(of: " open by IOHIDLibUserClient:") {
+                if let id = UInt64(message[device.upperBound...].prefix { $0 != " " }, radix: 16), isSecurityKey(id) {
+                    clients.insert(message[message.index(by.lowerBound, offsetBy: 9)...].prefix { $0 != " " })
+                }
                 return nil
             }
             let client = message.prefix { $0 != " " }
@@ -63,5 +70,19 @@ struct TouchDetector {
             return message.contains("SW=9000") ? .done(.openPGP) : .cancelled(.openPGP)
         }
         return nil
+    }
+}
+
+/// Tells security keys from every other USB HID device by the usage page the FIDO Alliance reserves for them, so any
+/// brand of key counts.
+enum SecurityKey {
+    static let usagePage = 0xF1D0
+
+    static func matches(_ registryID: UInt64) -> Bool {
+        let device = IOServiceGetMatchingService(kIOMainPortDefault, IORegistryEntryIDMatching(registryID))
+        guard device != IO_OBJECT_NULL else { return false }
+        defer { IOObjectRelease(device) }
+        let page = IORegistryEntryCreateCFProperty(device, "PrimaryUsagePage" as CFString, kCFAllocatorDefault, 0)
+        return page?.takeRetainedValue() as? Int == usagePage
     }
 }

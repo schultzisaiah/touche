@@ -70,7 +70,7 @@ Click the key in the menu bar for:
 
 ## How it works
 
-The detection follows [yknotify](https://github.com/noperator/yknotify). While a key waits for a touch, macOS logs telltale messages: the kernel for FIDO2, `usbsmartcardreaderd` for OpenPGP. Touché tails `log stream` for them. For gpg it also watches for the card's reply, which is how it knows the touch landed. The messages are a heuristic, not an API, so a macOS update can change them.
+The detection follows [yknotify](https://github.com/noperator/yknotify). While a key waits for a touch, macOS logs telltale messages: the kernel for FIDO2, `usbsmartcardreaderd` for OpenPGP. Touché tails `log stream` for them. The kernel logs the same messages for every USB input device, so Touché looks up the device each one names and only counts security keys. For gpg it also watches for the card's reply, which is how it knows the touch landed. The messages are a heuristic, not an API, so a macOS update can change them.
 
 The requester lookup is ported from ykding. For git signing it finds the `ssh-keygen -Y sign` or `gpg -bsau` process, takes the repo from its working directory, and reads the commit subject from the git dir. For ssh it finds `ssh-sk-helper` and reads the destination off its parent's command line. If anything fails (or the key lives in ssh-agent, whose requests carry no destination) the alert says "FIDO2 request".
 

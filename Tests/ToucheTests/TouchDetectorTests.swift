@@ -8,56 +8,76 @@ private func line(_ message: String, process: String = "/kernel", sender: String
     return String(decoding: try! JSONSerialization.data(withJSONObject: entry), as: UTF8.self)
 }
 
+/// The one security key attached in these tests, so they don't depend on what's plugged in.
+private func makeDetector() -> TouchDetector {
+    var detector = TouchDetector()
+    detector.isSecurityKey = { $0 == 0x100000abc }
+    return detector
+}
+
 private let open = line("AppleUserUSBHostHIDDevice:0x100000abc open by IOHIDLibUserClient:0x100000def (0x1 0x0)")
 
 @Suite("Touch detection")
 struct TouchDetectorTests {
     @Test func aTrackedClientStartingItsQueueIsAFIDO2Touch() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         #expect(detector.feed(open) == nil)
         #expect(detector.feed(line("IOHIDLibUserClient:0x100000def startQueue")) == .waiting(.fido2))
     }
 
     @Test func stoppingTheQueueEndsTheRequest() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         _ = detector.feed(open)
         _ = detector.feed(line("IOHIDLibUserClient:0x100000def startQueue"))
         #expect(detector.feed(line("IOHIDLibUserClient:0x100000def stopQueue")) == .done(.fido2))
     }
 
     @Test func otherHIDClientsAreIgnored() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         _ = detector.feed(open)
         #expect(detector.feed(line("IOHIDLibUserClient:0x100000aaa startQueue")) == nil)
         #expect(detector.feed(line("IOHIDLibUserClient:0x100000aaa stopQueue")) == nil)
     }
 
+    @Test func otherUSBDevicesAreIgnored() {
+        var detector = makeDetector()
+        _ = detector.feed(line("AppleUserUSBHostHIDDevice:0x100000bbb open by IOHIDLibUserClient:0x100000ccc (0x0)"))
+        #expect(detector.feed(line("IOHIDLibUserClient:0x100000ccc startQueue")) == nil)
+        #expect(detector.feed(line("IOHIDLibUserClient:0x100000ccc stopQueue")) == nil)
+        _ = detector.feed(open)
+        #expect(detector.feed(line("IOHIDLibUserClient:0x100000def startQueue")) == .waiting(.fido2))
+    }
+
+    @Test func aDeviceThatIsGoneIsNotASecurityKey() {
+        #expect(!SecurityKey.matches(.max))
+    }
+
     @Test func aClientIsForgottenOnceItStops() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         _ = detector.feed(open)
         _ = detector.feed(line("IOHIDLibUserClient:0x100000def stopQueue"))
         #expect(detector.feed(line("IOHIDLibUserClient:0x100000def startQueue")) == nil)
     }
 
     @Test func gpgTimeExtensionsAreOpenPGPTouches() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         #expect(detector.feed(gpgWaiting) == .waiting(.openPGP))
     }
 
     @Test func theCardsOKReplyIsTheTouch() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         _ = detector.feed(gpgWaiting)
         #expect(detector.feed(reply("SW=9000 (OK)")) == .done(.openPGP))
     }
 
     @Test func anErrorReplyEndsTheWaitWithoutATouch() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         _ = detector.feed(gpgWaiting)
         #expect(detector.feed(reply("SW=6982 (Security status not satisfied)")) == .cancelled(.openPGP))
     }
 
     @Test func repliesOutsideAWaitAreIgnored() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         #expect(detector.feed(reply("SW=9000 (OK)")) == nil)
         _ = detector.feed(gpgWaiting)
         _ = detector.feed(reply("SW=9000 (OK)"))
@@ -71,7 +91,7 @@ struct TouchDetectorTests {
     }
 
     @Test func nonJSONLinesAreSkipped() {
-        var detector = TouchDetector()
+        var detector = makeDetector()
         #expect(detector.feed("Filtering the log data using \"composedMessage CONTAINS …\"") == nil)
     }
 }
